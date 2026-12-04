@@ -1,0 +1,1547 @@
+<!DOCTYPE html>
+<html lang="ja" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SyntaxIDE - English Sentence Pattern Compiler</title>
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <!-- Google Fonts: JetBrains Mono & Inter / Noto Sans JP -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:ital,wght@0,400;0,500;0,600;0,700;1,400&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'Noto Sans JP', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            ide: {
+              bg: '#1e1e1e',
+              sidebar: '#252526',
+              activity: '#333333',
+              panel: '#181818',
+              border: '#3c3c3c',
+              hover: '#2a2d2e',
+              active: '#37373d',
+              blue: '#007acc',
+              text: '#d4d4d4',
+              muted: '#858585',
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* Custom IDE Scrollbars & Animations */
+    ::-webkit-scrollbar {
+      width: 8px;
+      height: 8px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #1e1e1e;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #424242;
+      border-radius: 4px;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #555555;
+    }
+
+    @keyframes pulseGlow {
+      0%, 100% { box-shadow: 0 0 0 0 rgba(16, 185, 129, 0.4); }
+      50% { box-shadow: 0 0 0 6px rgba(16, 185, 129, 0); }
+    }
+    .compile-btn-ready {
+      animation: pulseGlow 2.5s infinite;
+    }
+
+    .squiggly-error {
+      text-decoration: underline wavy #f14c4c;
+      text-underline-offset: 4px;
+    }
+  </style>
+</head>
+<body class="bg-ide-bg text-ide-text font-sans h-screen flex flex-col overflow-hidden select-none">
+
+  <!-- Top Title Bar (VS Code Style) -->
+  <header class="h-9 bg-[#323233] border-b border-ide-border flex items-center justify-between px-3 text-xs shrink-0">
+    <div class="flex items-center space-x-2">
+      <div class="flex space-x-1.5 mr-2">
+        <span class="w-3 h-3 rounded-full bg-[#ff5f56] inline-block"></span>
+        <span class="w-3 h-3 rounded-full bg-[#ffbd2e] inline-block"></span>
+        <span class="w-3 h-3 rounded-full bg-[#27c93f] inline-block"></span>
+      </div>
+      <span class="font-mono font-bold text-sky-400">SyntaxIDE</span>
+      <span class="text-ide-muted hidden sm:inline">— English Grammar & 5-Pattern Compiler v1.0</span>
+    </div>
+
+    <div class="flex items-center space-x-2">
+      <button id="toggleDocsMobileBtn" class="md:hidden bg-ide-active hover:bg-ide-hover text-ide-text px-2 py-1 rounded border border-ide-border font-mono text-[11px]">
+        API Docs
+      </button>
+      <span class="bg-[#252526] text-emerald-400 border border-emerald-800/60 px-2 py-0.5 rounded font-mono text-[11px]">
+        Target: 5-Sentence Patterns
+      </span>
+    </div>
+  </header>
+
+  <!-- Main Workspace Area -->
+  <div class="flex-1 flex overflow-hidden relative">
+
+    <!-- Left Activity Bar (Slim) -->
+    <aside class="w-11 bg-ide-activity border-r border-ide-border flex flex-col items-center py-3 space-y-4 shrink-0 hidden sm:flex">
+      <button class="text-white p-1.5 rounded bg-ide-active" title="Explorer & API Docs">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+      </button>
+      <button id="activityFoldBtn" class="text-ide-muted hover:text-white p-1.5 rounded transition" title="Toggle Modifier Folding (M)">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="1.8" d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4"/></svg>
+      </button>
+    </aside>
+
+    <!-- Left Sidebar: API Documentation & Token Type Inspector -->
+    <aside id="leftSidebar" class="w-72 lg:w-80 bg-ide-sidebar border-r border-ide-border flex flex-col shrink-0 z-20 absolute md:static inset-y-0 left-0 transform -translate-x-full md:translate-x-0 transition-transform duration-200">
+      <div class="px-3 py-2 text-[11px] font-bold tracking-wider uppercase text-ide-muted border-b border-ide-border flex justify-between items-center">
+        <span>EXPLORER: WORD API DOCS</span>
+        <button id="closeDocsMobileBtn" class="md:hidden text-ide-muted hover:text-white text-sm">✕</button>
+      </div>
+
+      <!-- Selected Word API Spec Card -->
+      <div class="p-3 border-b border-ide-border bg-[#1f2229]">
+        <div class="text-[11px] font-mono text-sky-400 mb-1 flex items-center justify-between">
+          <span>// API SPECIFICATION (型定義書)</span>
+          <span class="text-[10px] text-ide-muted">Hover/Click Word</span>
+        </div>
+        <div id="apiSpecBox" class="bg-ide-bg border border-ide-border rounded p-2.5 font-mono text-xs space-y-1.5 min-h-[125px]">
+          <div class="text-ide-muted italic text-[11px]">単語トークンにカーソルを合わせるかクリックすると、関数の引数（文型ルール）が表示されます。</div>
+        </div>
+      </div>
+
+      <!-- Available Vocabulary List for Current Stage -->
+      <div class="px-3 py-1.5 text-[11px] font-semibold text-ide-muted bg-[#2d2d30] border-b border-ide-border flex justify-between">
+        <span>AVAILABLE TOKENS (使用可能な単語)</span>
+        <span id="tokenCountBadge" class="text-sky-400 font-mono">0</span>
+      </div>
+      <div id="sidebarWordList" class="flex-1 overflow-y-auto p-2 space-y-1 font-mono text-xs">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Syntax Bracket Legend -->
+      <div class="p-2.5 border-t border-ide-border bg-[#1e1e1e] text-[11px] space-y-1">
+        <div class="font-bold text-ide-muted mb-1">SYNTAX HIGHLIGHT LEGEND:</div>
+        <div class="grid grid-cols-2 gap-1 font-mono text-[10px]">
+          <span class="text-sky-400">[S] 主語 (Subject)</span>
+          <span class="text-amber-300">[V] 動詞 (Verb)</span>
+          <span class="text-emerald-400">[O] 目的語 (Object)</span>
+          <span class="text-purple-400">[C] 補語 (Complement)</span>
+          <span class="text-slate-400">(M) 修飾語 (Modifier)</span>
+          <span class="text-pink-400">&lt;Adj&gt; 形容詞節/句</span>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Center & Bottom Main Column -->
+    <main class="flex-1 flex flex-col min-w-0 bg-ide-bg overflow-hidden">
+
+      <!-- Editor File Tabs (Stage Selector) -->
+      <div id="stageTabs" class="h-9 bg-[#252526] border-b border-ide-border flex items-center overflow-x-auto shrink-0 no-scrollbar">
+        <!-- Populated dynamically -->
+      </div>
+
+      <!-- Stage Mission Header & Controls -->
+      <div class="bg-[#1e1e1e] border-b border-ide-border px-4 py-2.5 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2 shrink-0">
+        <div class="space-y-0.5">
+          <div class="flex items-center space-x-2">
+            <span id="stageBadge" class="text-[11px] font-mono font-bold px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-700/60">STAGE 1</span>
+            <h1 id="stageTitle" class="text-sm font-bold text-white">自動詞と他動詞・前置詞ブリッジ</h1>
+          </div>
+          <p id="stageMission" class="text-xs text-ide-text">
+            ミッション: 「ケンは毎日放課後に図書館へ行きます。」という英文をビルドせよ。
+          </p>
+        </div>
+
+        <!-- Editor Action Toolbar -->
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button id="foldModifiersBtn" class="px-2.5 py-1 rounded text-xs font-mono border border-ide-border bg-[#2d2d30] hover:bg-[#3e3e42] text-slate-200 flex items-center space-x-1.5 transition" title="飾り(M)を折り畳んで5文型の骨組みだけを表示します">
+            <span id="foldIcon">⊟</span>
+            <span>Fold (M) 修飾語を畳む</span>
+          </button>
+          <button id="hintBtn" class="px-2.5 py-1 rounded text-xs font-mono border border-amber-700/60 bg-amber-950/40 hover:bg-amber-900/50 text-amber-300 transition">
+            💡 Hint
+          </button>
+          <button id="clearEditorBtn" class="px-2.5 py-1 rounded text-xs font-mono border border-ide-border bg-[#2d2d30] hover:bg-red-950/50 hover:text-red-300 text-ide-muted transition">
+            ⌫ Clear
+          </button>
+        </div>
+      </div>
+
+      <!-- Code Editor Canvas Area (Scrollable) -->
+      <div class="flex-1 overflow-y-auto p-3 sm:p-4 space-y-4 font-mono">
+
+        <!-- Line 1: Comment showing target pattern & logic hint -->
+        <div class="flex items-start space-x-3 text-xs">
+          <span class="text-ide-muted w-6 text-right select-none">1</span>
+          <div class="text-emerald-500/90">
+            <span id="editorCommentLine">// Build the sentence below by clicking tokens from the palette.</span>
+          </div>
+        </div>
+
+        <!-- Line 2-4: Interactive Code Assembly Line + Real-time Syntax Tree Overlay -->
+        <div class="flex items-start space-x-3">
+          <div class="text-ide-muted w-6 text-right text-xs pt-3 select-none space-y-6">
+            <div>2</div>
+            <div>3</div>
+          </div>
+
+          <div class="flex-1 min-w-0 bg-[#181818] border border-ide-border rounded-lg p-3 sm:p-4 shadow-inner">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-[11px] text-ide-muted">main.en — Assembled Statement (クリックで単語を削除)</span>
+              <span id="livePatternPreview" class="text-[11px] px-2 py-0.5 rounded bg-[#252526] text-sky-400 border border-ide-border">
+                Detected Skeleton: Waiting...
+              </span>
+            </div>
+
+            <!-- Active Token Slots Container -->
+            <div id="editorCanvas" class="min-h-[84px] p-2.5 rounded bg-[#1e1e1e] border border-dashed border-[#454545] flex flex-wrap items-center gap-y-4 gap-x-1.5 transition-all">
+              <span class="text-ide-muted text-xs italic">下の「TOKEN PALETTE」から単語をクリックしてここに並べてください...</span>
+            </div>
+
+            <!-- Live Bracketed Structure Visualizer -->
+            <div id="liveBracketDisplay" class="mt-3 pt-2.5 border-t border-ide-border/70 text-xs text-ide-muted hidden">
+              <div class="text-[10px] uppercase tracking-wider text-ide-muted mb-1">Live Syntax Parse Tree (リアルタイム構造解析):</div>
+              <div id="bracketTreeText" class="text-sm leading-relaxed break-words"></div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Token Palette (Keyboard / Block Drawer) -->
+        <div class="flex items-start space-x-3">
+          <span class="text-ide-muted w-6 text-right text-xs pt-2 select-none">4</span>
+          <div class="flex-1 min-w-0 bg-[#252526] border border-ide-border rounded-lg p-3">
+            <div class="flex items-center justify-between mb-2">
+              <span class="text-xs font-bold text-slate-300">TOKEN PALETTE <span class="font-normal text-ide-muted text-[11px]">(クリックでエディタに追加 / ホバーで仕様確認)</span></span>
+              <span id="sandboxFilterBadge" class="hidden text-[11px] text-purple-300">Sandbox Mode: All Functions Unlocked</span>
+            </div>
+            <div id="tokenPalette" class="flex flex-wrap gap-2">
+              <!-- Populated dynamically -->
+            </div>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Bottom Terminal / Compiler Console -->
+      <div class="h-52 sm:h-56 bg-ide-panel border-t border-ide-border flex flex-col shrink-0">
+        <!-- Terminal Header Bar -->
+        <div class="h-9 bg-[#252526] border-b border-ide-border px-3 flex items-center justify-between shrink-0">
+          <div class="flex items-center space-x-4 text-xs font-mono">
+            <span class="text-white border-b-2 border-ide-blue py-2 font-semibold">PROBLEMS & COMPILER OUTPUT</span>
+            <span id="errorCountBadge" class="px-1.5 py-0.5 rounded-full text-[10px] bg-[#333333] text-ide-muted">0 errors</span>
+          </div>
+
+          <div class="flex items-center space-x-2">
+            <button id="nextStageBtn" class="hidden bg-sky-600 hover:bg-sky-500 text-white font-mono text-xs font-bold px-3 py-1 rounded shadow transition">
+              Next Stage ➔
+            </button>
+            <button id="compileBtn" class="compile-btn-ready bg-emerald-600 hover:bg-emerald-500 text-white font-mono text-xs font-bold px-4 py-1.5 rounded shadow flex items-center space-x-1.5 transition cursor-pointer">
+              <span>▶</span>
+              <span>Run & Compile</span>
+            </button>
+          </div>
+        </div>
+
+        <!-- Console Output Log -->
+        <div id="terminalOutput" class="flex-1 overflow-y-auto p-3 font-mono text-xs space-y-2 leading-relaxed select-text">
+          <div class="text-ide-muted">SyntaxIDE Compiler initialized. Ready to parse English 5-sentence patterns.</div>
+          <div class="text-sky-400">Tip: 単語を並べて右上の「▶ Run & Compile」を押すと、型チェックと5文型判定が走ります。</div>
+        </div>
+      </div>
+
+    </main>
+  </div>
+
+  <!-- Bottom VS Code Status Bar -->
+  <footer class="h-6 bg-ide-blue text-white text-[11px] font-mono px-3 flex items-center justify-between shrink-0">
+    <div class="flex items-center space-x-4">
+      <span class="flex items-center space-x-1">
+        <span>⎇</span>
+        <span>main*</span>
+      </span>
+      <span id="statusStageInfo">Stage 1 / 6</span>
+      <span id="statusFoldInfo" class="hidden sm:inline">Modifiers: Expanded</span>
+    </div>
+    <div class="flex items-center space-x-4">
+      <span id="statusScore">Solved: 0 / 6</span>
+      <span class="hidden sm:inline">UTF-8</span>
+      <span>English-Syntax</span>
+    </div>
+  </footer>
+
+  <script>
+    /**
+     * ============================================================================
+     * WORD DATABASE (API SPECIFICATIONS / TYPE DEFINITIONS)
+     * Each token acts like a typed function or data object in a programming language.
+     * ============================================================================
+     */
+    const WORD_DB = {
+      // Subjects / Nouns / Pronouns
+      "Ken": {
+        text: "Ken",
+        pos: "ProperNoun",
+        signature: "Ken: Noun (3rd, Singular)",
+        roleHint: "S / O",
+        doc: "固有名詞（人名）。主語(S)や目的語(O)のスロットに入る。三人称単数なので現在形の動詞には -s が必要。"
+      },
+      "I": {
+        text: "I",
+        pos: "Pronoun",
+        signature: "I: Pronoun (1st, Subject)",
+        roleHint: "S",
+        doc: "主格の代名詞。主語(S)専用スロット。目的語(O)の位置には置けない（Oなら me を使う）。"
+      },
+      "He": {
+        text: "He",
+        pos: "Pronoun",
+        signature: "He: Pronoun (3rd, Subject)",
+        roleHint: "S",
+        doc: "主格の代名詞。主語(S)専用。現在形の動詞には三単現の -s を要求する。"
+      },
+      "Yuki": {
+        text: "Yuki",
+        pos: "ProperNoun",
+        signature: "Yuki: Noun (3rd, Singular)",
+        roleHint: "S / O",
+        doc: "固有名詞（人名）。S または O として機能する。"
+      },
+      "him": {
+        text: "him",
+        pos: "ObjectPronoun",
+        signature: "him: Pronoun (Object-only)",
+        roleHint: "O",
+        doc: "目的格の代名詞。他動詞の後ろ(O)または前置詞の後ろ専用。重要ルール：人称代名詞の後ろには形容詞的用法の to不定詞 はつかないため、後ろに to do が来たら100% SVOC になる！"
+      },
+      "me": {
+        text: "me",
+        pos: "ObjectPronoun",
+        signature: "me: Pronoun (Object-only)",
+        roleHint: "O",
+        doc: "目的格の代名詞（私に・私を）。SVOO の O1 や SVOC の O に入る。"
+      },
+      "Tokyo": {
+        text: "Tokyo",
+        pos: "Noun",
+        signature: "Tokyo: Noun (Place)",
+        roleHint: "O / PrepTarget",
+        doc: "場所を表す純粋な「名詞」。自動詞 go の後ろに直接置くことはできず、前置詞 to などのブリッジが必要。"
+      },
+      "the library": {
+        text: "the library",
+        pos: "NounPhrase",
+        signature: "the library: NounPhrase (Place)",
+        roleHint: "O / PrepTarget",
+        doc: "場所を表す名詞句。自動詞の後ろに置くには前置詞 to が必要。"
+      },
+      "something": {
+        text: "something",
+        pos: "IndefinitePronoun",
+        signature: "something: Pronoun (Modifiable)",
+        roleHint: "O",
+        doc: "不定代名詞。him と違い、後ろから形容詞的用法の to不定詞（something to drink など）で修飾できる！"
+      },
+      "a book": {
+        text: "a book",
+        pos: "NounPhrase",
+        signature: "a book: NounPhrase (Thing)",
+        roleHint: "O",
+        doc: "モノを表す名詞句。他動詞の目的語(O)や SVOO の直接目的語(O2)になる。"
+      },
+      "an interesting book": {
+        text: "an interesting book",
+        pos: "NounPhrase",
+        signature: "an interesting book: NounPhrase",
+        roleHint: "O",
+        doc: "形容詞 interesting がついた名詞句。全体で1つの名詞(O)として扱う。"
+      },
+      "the problem": {
+        text: "the problem",
+        pos: "NounPhrase",
+        signature: "the problem: NounPhrase",
+        roleHint: "O",
+        doc: "名詞句。他動詞 discuss などの目的語(O)に直接入れる。"
+      },
+      "the book": {
+        text: "the book",
+        pos: "NounPhrase",
+        signature: "the book: NounPhrase",
+        roleHint: "S / O",
+        doc: "定冠詞つきの名詞句。関係代名詞 which などで後ろから修飾して大きな塊を作れる。"
+      },
+      "my friend": {
+        text: "my friend",
+        pos: "NounPhrase",
+        signature: "my friend: NounPhrase",
+        roleHint: "S / O",
+        doc: "名詞句。従属節（関係詞節など）の中の主語 S' としても使える。"
+      },
+      "it": {
+        text: "it",
+        pos: "ObjectPronoun",
+        signature: "it: Pronoun (3rd, Singular)",
+        roleHint: "S / O",
+        doc: "代名詞（それ）。他動詞の目的語(O)に入る。"
+      },
+
+      // Adverbs & Fronted Modifiers
+      "home": {
+        text: "home",
+        pos: "AdverbOrNoun",
+        signature: "home: Adverb(方向) | Noun(家)",
+        roleHint: "M / S / O",
+        doc: "【重要】「家へ」という方向の意味を内蔵した副詞として使える特殊単語！自動詞 go の後ろに前置詞 to なしでそのまま置いて (M) にできる。"
+      },
+      "every day": {
+        text: "every day",
+        pos: "AdverbPhrase",
+        signature: "every day: AdverbPhrase (Time)",
+        roleHint: "M",
+        doc: "時を表す副詞句。前置詞なしでそのまま修飾語 (M) として文末などに置ける。"
+      },
+      "yesterday": {
+        text: "yesterday",
+        pos: "Adverb",
+        signature: "yesterday: Adverb (Time)",
+        roleHint: "M",
+        doc: "時を表す副詞。前置詞なしで修飾語 (M) になる。"
+      },
+      "One day": {
+        text: "One day",
+        pos: "FrontedAdverb",
+        signature: "One day: AdverbPhrase (Time)",
+        roleHint: "M (Fronted)",
+        doc: "時を表す副詞句。文頭(Fronted)に置くときは、後ろにカンマ「,」を打って「ここまでが飾り(M)」と区切るのがルール。"
+      },
+      "Finally": {
+        text: "Finally",
+        pos: "FrontedAdverb",
+        signature: "Finally: Adverb",
+        roleHint: "M (Fronted)",
+        doc: "文全体を修飾する副詞。文頭に置いたら直後にカンマ「,」が必要。"
+      },
+      "If it rains": {
+        text: "If it rains",
+        pos: "AdverbClause",
+        signature: "If it rains: AdverbClause (Condition)",
+        roleHint: "M (Clause)",
+        doc: "接続詞 If + S' + V' で作られた「条件の副詞節」。文型には一切入らない飾り (M) なので丸ごとカッコで消せる。文頭に置くときはカンマ「,」が必要。"
+      },
+      ",": {
+        text: ",",
+        pos: "Comma",
+        signature: ", : Delimiter (区切り記号)",
+        roleHint: "Separator",
+        doc: "文頭に修飾語 (M) を置いたときに「ここまでが前置き(M)で、次から本番の S です」と知らせる区切り記号。"
+      },
+
+      // Prepositions
+      "to": {
+        text: "to",
+        pos: "Preposition",
+        signature: "to(target: Noun) -> Modifier(M)",
+        roleHint: "Prep -> M",
+        doc: "前置詞（〜へ）。自動詞の後ろに場所の名詞（the library, Tokyo 等）をつなぐ接着剤。ただし副詞 home の前には置かない！"
+      },
+      "after school": {
+        text: "after school",
+        pos: "PrepPhrase",
+        signature: "after(school) -> Modifier(M)",
+        roleHint: "M",
+        doc: "前置詞 after + 名詞 school のセット。自動的に修飾語 (M) になる。"
+      },
+      "on the train": {
+        text: "on the train",
+        pos: "PrepPhrase",
+        signature: "on(the train) -> Modifier(M)",
+        roleHint: "M",
+        doc: "前置詞句。飾り (M) として文末などに置ける。"
+      },
+      "before dinner": {
+        text: "before dinner",
+        pos: "PrepPhrase",
+        signature: "before(dinner) -> Modifier(M)",
+        roleHint: "M",
+        doc: "前置詞句（夕食の前に）。飾り (M) として機能する。"
+      },
+      "about": {
+        text: "about",
+        pos: "Preposition",
+        signature: "about(topic: Noun) -> Modifier(M)",
+        roleHint: "Prep (Trap!)",
+        doc: "前置詞（〜について）。自動詞 talk の後ろには必要だが、他動詞 discuss の後ろに置くと型エラー（冗長）になる！"
+      },
+
+      // Verbs (Intransitive, Transitive, SVOO, SVOC, Clause-taking)
+      "goes": {
+        text: "goes",
+        pos: "Verb",
+        verbType: "SV",
+        signature: "goes(): IntransitiveVerb -> SV",
+        roleHint: "V (自動詞)",
+        doc: "自動詞 go の三単現。引数を直接とらない（SV完結型）。後ろに場所の名詞を置くなら前置詞 to が必須。副詞 home なら直接OK。"
+      },
+      "go": {
+        text: "go",
+        pos: "Verb",
+        verbType: "SV",
+        signature: "go(): IntransitiveVerb -> SV",
+        roleHint: "V (自動詞)",
+        doc: "自動詞（行く）。後ろに名詞を直接置けない。前置詞 to を使うか、副詞 home を置く。"
+      },
+      "visit": {
+        text: "visit",
+        pos: "Verb",
+        verbType: "SVO",
+        signature: "visit(place: Noun) -> SVO",
+        roleHint: "V (他動詞)",
+        doc: "他動詞（〜を訪れる）。後ろに直接場所の名詞（O）をとる関数。前置詞 to を挟むとエラーになる！"
+      },
+      "discuss": {
+        text: "discuss",
+        pos: "Verb",
+        verbType: "SVO",
+        signature: "discuss(topic: Noun) -> SVO",
+        roleHint: "V (他動詞)",
+        doc: "他動詞（〜について議論する）。すでに「〜について」という意味を内蔵しているため、about なしで直接目的語(O)をとる。"
+      },
+      "wants": {
+        text: "wants",
+        pos: "Verb",
+        verbType: "SVO_or_SVOC",
+        signature: "wants(obj: Noun) -> SVO",
+        roleHint: "V (他動詞)",
+        doc: "他動詞 want の三単現。後ろに [something to read] のような名詞の塊(O)をとれば SVO になる。"
+      },
+      "told": {
+        text: "told",
+        pos: "Verb",
+        verbType: "SVOC",
+        signature: "told(person: O, action: ToInf) -> SVOC",
+        roleHint: "V (SVOC型)",
+        doc: "tell の過去形。「人(O)に〜する(C)よう言う」。O と to不定詞 の間に「O が to do する」という主語・述語の関係が成り立つため SVOC になる。"
+      },
+      "gave": {
+        text: "gave",
+        pos: "Verb",
+        verbType: "SVOO",
+        signature: "gave(person: O1, thing: O2) -> SVOO",
+        roleHint: "V (SVOO型)",
+        doc: "give の過去形。「人(O1)にモノ(O2)を与える」。O1 ≠ O2 なので第4文型 SVOO を作る。"
+      },
+      "promised": {
+        text: "promised",
+        pos: "Verb",
+        verbType: "SVOO_Inf",
+        signature: "promised(person: O1, action: ToInf O2) -> SVOO",
+        roleHint: "V (SVOO例外!)",
+        doc: "【超重要例外】「人(O1)に〜すること(O2)を約束する」。後ろに名詞＋to不定詞が並ぶが、to do するのは主語(S)自身なので SVOC ではなく唯一の SVOO 例外となる！"
+      },
+      "made": {
+        text: "made",
+        pos: "Verb",
+        verbType: "SVOC_Adj",
+        signature: "made(obj: O, state: Adj C) -> SVOC",
+        roleHint: "V (SVOC型)",
+        doc: "make の過去形。「O を C(形容詞)の状態にする」。O = C の関係が成り立つ第5文型 SVOC。"
+      },
+      "think": {
+        text: "think",
+        pos: "Verb",
+        verbType: "SVO_Clause",
+        signature: "think(clause: ThatClause O) -> SVO",
+        roleHint: "V (that節をとる)",
+        doc: "他動詞（〜と思う）。後ろに [that + S' + V'] という大きな名詞節(O)を丸ごと1つの引数としてとる。"
+      },
+      "will stay": {
+        text: "will stay",
+        pos: "Verb",
+        verbType: "SV",
+        signature: "will stay(): IntransitiveVerb -> SV",
+        roleHint: "V (助動詞+自動詞)",
+        doc: "助動詞 will + 自動詞 stay で1つの動詞(V)。後ろに副詞 home を置いて SV + (M) を作る。"
+      },
+
+      // Complements & Adjectives
+      "sleepy": {
+        text: "sleepy",
+        pos: "Adjective",
+        signature: "sleepy: Adjective",
+        roleHint: "C (補語)",
+        doc: "形容詞（眠い）。SVOC の C のスロットに入り、O の状態（O = sleepy）を説明する。"
+      },
+      "is interesting": {
+        text: "is interesting",
+        pos: "VerbComplement",
+        signature: "is(V) + interesting(C: Adj) -> SVC",
+        roleHint: "V' + C'",
+        doc: "be動詞(V') + 形容詞(C') のセット。主語 S' とイコール関係（S' = interesting）を結ぶ。"
+      },
+
+      // To-Infinitives (Bundled chunks for clean syntax analysis)
+      "to read": {
+        text: "to read",
+        pos: "ToInfinitive",
+        signature: "to read: ToInfinitive (原形)",
+        roleHint: "Adj / C / O2",
+        doc: "to + 動詞の原形。直前の名詞 something と主語・述語の関係にならないため、後ろから飾る形容詞的用法になり [something to read] で1つの O に合体する！"
+      },
+      "to solve it": {
+        text: "to solve it",
+        pos: "ToInfinitive",
+        signature: "to solve it: ToInfinitivePhrase",
+        roleHint: "C (in SVOC)",
+        doc: "to + 原形 + 目的語。直前の him と「彼がそれを解く」という主語・述語の関係になるため、独立した補語 C になり SVOC を作る。"
+      },
+      "to study": {
+        text: "to study",
+        pos: "ToInfinitive",
+        signature: "to study: ToInfinitive (原形)",
+        roleHint: "C / O2",
+        doc: "to + 動詞の原形。told him の後ろなら C (SVOC)、promised him の後ろなら O2 (SVOO) になる。"
+      },
+      "to did": {
+        text: "to did",
+        pos: "InvalidToken",
+        signature: "SyntaxError: 'to' + PastTense",
+        roleHint: "ERROR TRAP!",
+        doc: "【文法エラーの罠】to不定詞の後ろは必ず「動詞の原形」！文全体が過去形でも、to の後ろに過去形 did を置くことはできない。"
+      },
+
+      // Clauses (That-clause, Relative clause)
+      "that": {
+        text: "that",
+        pos: "Conjunction",
+        signature: "that(S' + V' ...) -> NounClause [O]",
+        roleHint: "接続詞 [Oの開始]",
+        doc: "名詞節を作る接続詞。後ろに完全な文（S' + V' ...）を従え、全体で1つの大きな四角カッコ [ ... ] となって他動詞の O に入る。"
+      },
+      "which I bought": {
+        text: "which I bought",
+        pos: "RelativeClause",
+        signature: "<which I bought>: AdjectiveClause",
+        roleHint: "<形容詞節>",
+        doc: "関係代名詞 which で始まる形容詞のカタマリ < >。直前の名詞（the book）に磁石のようにくっつき、2つ目の動詞（is interesting）の直前で閉じる！"
+      }
+    };
+
+    /**
+     * ============================================================================
+     * GAME STAGES & DETERMINISTIC PARSER RULES
+     * ============================================================================
+     */
+    const STAGES = [
+      {
+        id: 1,
+        fileName: "stage1_intransitive.en",
+        badge: "STAGE 1: SV & M",
+        title: "自動詞・前置詞ブリッジ vs 副詞 home",
+        mission: "「ケンは毎日放課後に図書館へ行きます。」という英文をビルドせよ。",
+        comment: "// ヒント: goes は自動詞。場所の名詞の前には接着剤(前置詞)が必要。飾りは全部 (M)！",
+        hint: "Ken (S) + goes (V) + to the library (M) + after school (M) + every day (M) の順に並べてみよう！",
+        tokens: ["Ken", "goes", "to", "the library", "after school", "every day", "home", "visit"],
+        validate: (words) => {
+          const joined = words.join(" ");
+          // Check common traps
+          if (words.includes("visit")) {
+            return { ok: false, errorType: "SemanticError", msg: "ミッションは「行く(goes)」です。他動詞 visit（訪れる）ではなく自動詞 goes を使いましょう。" };
+          }
+          if (words[0] !== "Ken") {
+            return { ok: false, errorType: "SyntaxError", msg: "主語(S)である 'Ken' を文頭に置いてください。" };
+          }
+          if (words[1] !== "goes") {
+            return { ok: false, errorType: "SyntaxError", msg: "主語 'Ken' の直後に述語動詞(V) 'goes' を置いてください。" };
+          }
+          const libIdx = words.indexOf("the library");
+          if (libIdx !== -1 && words[libIdx - 1] !== "to") {
+            return {
+              ok: false,
+              errorType: "TypeError",
+              msg: "Intransitive verb 'goes' cannot take direct object 'the library'.\n【解説】goes は自動詞なので、後ろに名詞 'the library' を直接置けません！間に前置詞 'to' を挟んで修飾語 (M) にしてください。"
+            };
+          }
+          if (words.includes("home")) {
+            return { ok: false, errorType: "SemanticError", msg: "今回は「家へ(home)」ではなく「図書館へ(to the library)」を作りましょう！" };
+          }
+          if (joined === "Ken goes to the library after school every day") {
+            return {
+              ok: true,
+              pattern: "SV",
+              translation: "ケンは毎日放課後に図書館へ行きます。",
+              breakdown: `<span class="text-sky-400">[Ken]<sub>S</sub></span> <span class="text-amber-300">[goes]<sub>V</sub></span> <span class="text-slate-400">(to the library)<sub>M</sub></span> <span class="text-slate-400">(after school)<sub>M</sub></span> <span class="text-slate-400">(every day)<sub>M</sub></span>`,
+              note: "前置詞句や時の副詞句 (M) をすべて畳むと、骨組みはシンプルな第1文型「Ken goes (SV)」だけが残ります！"
+            };
+          }
+          return { ok: false, errorType: "OrderError", msg: "語順を確認しよう！英語は「S + V + 場所(to the library) + 時(after school / every day)」の順が自然です。" };
+        }
+      },
+      {
+        id: 2,
+        fileName: "stage2_infinitive_svoc.en",
+        badge: "STAGE 2: SVO vs SVOC",
+        title: "名詞＋to不定詞の判定定理（SVOC編）",
+        mission: "「ユキは彼に夕食前にそれを解くように言った。」という SVOC の文をビルドせよ。",
+        comment: "// 判定定理: him(O) と to solve it の間に「彼がそれを解く」という S'-V' 関係がある → C になる！",
+        hint: "Yuki (S) + told (V) + him (O) + to solve it (C) + before dinner (M) の順に並べよう。",
+        tokens: ["Yuki", "told", "him", "to solve it", "before dinner", "to did", "something"],
+        validate: (words) => {
+          if (words.includes("to did")) {
+            return {
+              ok: false,
+              errorType: "SyntaxError",
+              msg: "Unexpected token 'to did'. Expected base form after 'to'.\n【解説】文が過去形(told)でも、to の後ろは必ず「動詞の原形」です！"
+            };
+          }
+          if (words[0] !== "Yuki" || words[1] !== "told") {
+            return { ok: false, errorType: "SyntaxError", msg: "まず主語 'Yuki' と動詞 'told' を並べてください。" };
+          }
+          if (words[2] === "to solve it") {
+            return {
+              ok: false,
+              errorType: "ArgumentError",
+              msg: "Missing argument 'person: O' before 'to solve it'.\n【解説】told は told(人 O, to不定詞 C) の型をとります。先に動作の主体である 'him' を置いてください。"
+            };
+          }
+          if (words.join(" ") === "Yuki told him to solve it before dinner") {
+            return {
+              ok: true,
+              pattern: "SVOC",
+              translation: "ユキは彼に夕食前にそれを解くように言った。",
+              breakdown: `<span class="text-sky-400">[Yuki]<sub>S</sub></span> <span class="text-amber-300">[told]<sub>V</sub></span> <span class="text-emerald-400">[him]<sub>O</sub></span> <span class="text-purple-400">[to solve it]<sub>C</sub></span> <span class="text-slate-400">(before dinner)<sub>M</sub></span>`,
+              note: "「him(彼が) ＝ to solve it(それを解く)」という主語・述語の関係が成り立つため、to solve it は独立した補語 C になり SVOC が確定します！"
+            };
+          }
+          return { ok: false, errorType: "OrderError", msg: "パーツが足りないか語順が違います。Yuki / told / him / to solve it / before dinner を使おう。" };
+        }
+      },
+      {
+        id: 3,
+        fileName: "stage3_svoo_promise.en",
+        badge: "STAGE 3: SVOO 例外",
+        title: "名詞＋to不定詞の唯一の例外（promise）",
+        mission: "「私は彼に勉強することを約束した。」という SVOO の文をビルドせよ。",
+        comment: "// 重要例外: promise + 人(O1) + to do(O2)。勉強するのは「彼」ではなく主語の「私(I)」なので SVOO！",
+        hint: "I (S) + promised (V) + him (O1) + to study (O2) の順に並べてみよう。",
+        tokens: ["I", "promised", "him", "to study", "to did", "me", "to"],
+        validate: (words) => {
+          if (words.includes("to did")) {
+            return { ok: false, errorType: "SyntaxError", msg: "to の後ろは動詞の原形 'to study' を使いましょう！" };
+          }
+          if (words.includes("to")) {
+            return { ok: false, errorType: "TypeError", msg: "promised は他動詞なので、前置詞 'to' なしで直接 'him' (O1) をとります。" };
+          }
+          if (words.join(" ") === "I promised him to study") {
+            return {
+              ok: true,
+              pattern: "SVOO",
+              translation: "私は彼に勉強することを約束した。",
+              breakdown: `<span class="text-sky-400">[I]<sub>S</sub></span> <span class="text-amber-300">[promised]<sub>V</sub></span> <span class="text-emerald-400">[him]<sub>O1</sub></span> <span class="text-emerald-400">[to study]<sub>O2</sub></span>`,
+              note: "見た目は Stage 2 (told him to solve it) と同じ「動詞 + 名詞 + to不定詞」ですが、study するのは him ではなく主語の I なので、O1 ≠ O2 の SVOO になります！"
+            };
+          }
+          return { ok: false, errorType: "OrderError", msg: "I / promised / him / to study の4つのパーツを正しい語順で並べてください。" };
+        }
+      },
+      {
+        id: 4,
+        fileName: "stage4_fronted_modifier.en",
+        badge: "STAGE 4: Fronted M",
+        title: "文頭の修飾語 (M) とカンマの区切りルール",
+        mission: "「もし雨が降れば、私は家にいます。」を文頭の副詞節 (M) とカンマを使ってビルドせよ。",
+        comment: "// ルール: 文頭に修飾語(M)を置いたら、カンマ「,」を打ってからメインの S + V を始める！",
+        hint: "If it rains (M) + , + I (S) + will stay (V) + home (M) の順に並べよう（homeは副詞なので to は不要！）。",
+        tokens: ["If it rains", ",", "I", "will stay", "home", "to", "Tokyo"],
+        validate: (words) => {
+          if (words[0] === "If it rains" && words[1] !== ",") {
+            return {
+              ok: false,
+              errorType: "SyntaxError",
+              msg: "Missing delimiter ',' after fronted modifier 'If it rains'.\n【解説】文頭に修飾語(M)を置いたときは、どこから本番の主語(S)が始まるかを示すために必ずカンマ「,」を打ちます！"
+            };
+          }
+          if (words.includes("to")) {
+            return {
+              ok: false,
+              errorType: "TypeError",
+              msg: "Redundant preposition 'to' before adverb 'home'.\n【解説】home はすでに「家へ」という方向を含む副詞なので、前置詞 'to' は不要です！"
+            };
+          }
+          if (words.join(" ") === "If it rains , I will stay home") {
+            return {
+              ok: true,
+              pattern: "SV",
+              translation: "もし雨が降れば、私は家にいます。",
+              breakdown: `<span class="text-slate-400">(If it rains,)<sub>M</sub></span> <span class="text-sky-400">[I]<sub>S</sub></span> <span class="text-amber-300">[will stay]<sub>V</sub></span> <span class="text-slate-400">(home)<sub>M</sub></span>`,
+              note: "前後の (If it rains,) と (home) はどちらも修飾語 (M) なので、折り畳むとメインの骨組みは「I will stay (SV)」になります！"
+            };
+          }
+          return { ok: false, errorType: "OrderError", msg: "If it rains / , / I / will stay / home の順に並べてください。" };
+        }
+      },
+      {
+        id: 5,
+        fileName: "stage5_nested_clauses.en",
+        badge: "STAGE 5: 入れ子構造",
+        title: "2重カッコ解析：that節 [O] ＋ 関係代名詞 <Adj>",
+        mission: "「私は『私が買ったその本は面白い』と思う。」という入れ子構造の文をビルドせよ。",
+        comment: "// 入れ子ルール: 外側は I think [that ... ] (SVO)。内側で the book を <which I bought> で飾る！",
+        hint: "I (S) + think (V) + that + the book + which I bought + is interesting の順に並べよう。",
+        tokens: ["I", "think", "that", "the book", "which I bought", "is interesting"],
+        validate: (words) => {
+          const str = words.join(" ");
+          if (words[0] !== "I" || words[1] !== "think") {
+            return { ok: false, errorType: "SyntaxError", msg: "まず一番外側の主語・動詞 'I think' から始めましょう。" };
+          }
+          if (words[2] !== "that") {
+            return { ok: false, errorType: "SyntaxError", msg: "think の後ろに名詞節の始まりを表す接続詞 'that' を置いてください。" };
+          }
+          if (words.indexOf("which I bought") !== -1 && words.indexOf("the book") !== -1) {
+            if (words.indexOf("which I bought") !== words.indexOf("the book") + 1) {
+              return {
+                ok: false,
+                errorType: "ScopeError",
+                msg: "Relative clause '<which I bought>' must immediately follow the noun 'the book'.\n【解説】関係代名詞の形容詞節 <which I bought> は、修飾する名詞 'the book' の直後に磁石のようにくっつけます！"
+              };
+            }
+          }
+          if (str === "I think that the book which I bought is interesting") {
+            return {
+              ok: true,
+              pattern: "SVO (nested S'V'C')",
+              translation: "私は私が買ったその本は面白いと思う。",
+              breakdown: `<span class="text-sky-400">[I]<sub>S</sub></span> <span class="text-amber-300">[think]<sub>V</sub></span> <span class="text-emerald-400">[that <span class="text-sky-300">[the book <span class="text-pink-400">&lt;which I bought&gt;</span>]<sub>S'</sub></span> <span class="text-amber-200">[is]<sub>V'</sub></span> <span class="text-purple-300">[interesting]<sub>C'</sub></span>]<sub>O</sub></span>`,
+              note: "2つ目の動詞 is の直前で内側の <which I bought> を閉じるのがポイント！外側が SVO、that の中身が S'V'C' の2層構造です。"
+            };
+          }
+          return { ok: false, errorType: "OrderError", msg: "I / think / that / the book / which I bought / is interesting の順に並べよう。" };
+        }
+      },
+      {
+        id: 6,
+        fileName: "stage6_boss_challenge.en",
+        badge: "BOSS STAGE: 総合演習",
+        title: "ボス戦：修飾語(M) ＋ SVO(不定詞合体) ＋ 前置詞句(M)",
+        mission: "「ある日、彼は電車で読むための何かを欲しがった。」をエラーゼロでコンパイルせよ。",
+        comment: "// 総合ミッション: 文頭の M とカンマ、something と to read の合体判定をすべて使おう！",
+        hint: "One day (M) + , + He (S) + wants (V) + something (O) + to read (Oに合体) + on the train (M) を並べてみよう。",
+        tokens: ["One day", ",", "He", "wants", "something", "to read", "on the train", "him", "to did"],
+        validate: (words) => {
+          if (words.includes("to did")) {
+            return { ok: false, errorType: "SyntaxError", msg: "to の後ろは必ず動詞の原形 'to read' です！" };
+          }
+          if (words.includes("him")) {
+            return { ok: false, errorType: "TypeError", msg: "him は人称代名詞なので後ろに to read をつけられません。今回は 'something' を使います。" };
+          }
+          if (words[0] === "One day" && words[1] !== ",") {
+            return { ok: false, errorType: "SyntaxError", msg: "文頭の修飾語 'One day' の後ろにはカンマ「,」が必要です！" };
+          }
+          if (words.join(" ") === "One day , He wants something to read on the train") {
+            return {
+              ok: true,
+              pattern: "SVO",
+              translation: "ある日、彼は電車で読むための何かを欲しがった。",
+              breakdown: `<span class="text-slate-400">(One day,)<sub>M</sub></span> <span class="text-sky-400">[He]<sub>S</sub></span> <span class="text-amber-300">[wants]<sub>V</sub></span> <span class="text-emerald-400">[something <span class="text-pink-400">&lt;to read&gt;</span>]<sub>O</sub></span> <span class="text-slate-400">(on the train)<sub>M</sub></span>`,
+              note: "全ステージクリアおめでとう！something と to read は主語・述語の関係にならないため合体して1つの O になり、全体の骨組みは SVO になります！"
+            };
+          }
+          return { ok: false, errorType: "OrderError", msg: "One day / , / He / wants / something / to read / on the train の順に並べよう。" };
+        }
+      },
+      {
+        id: 7,
+        fileName: "sandbox_free_mode.en",
+        badge: "SANDBOX: 自由実験",
+        title: "フリーコンパイラ（自由実験モード）",
+        mission: "好きな単語を組み合わせて「Run & Compile」を押すと、AIパーサーが自動で文法エラーと5文型を判定します！",
+        comment: "// 例: 'I discuss the problem' vs 'I discuss about the problem' や 'He gave me a book' などを実験しよう！",
+        hint: "自動詞 go に Tokyo を直接つなげたり、discuss に about をつけてわざとコンパイルエラーを出してみるのもおすすめです！",
+        tokens: [
+          "One day", "Finally", ",",
+          "I", "He", "Ken", "Yuki",
+          "go", "goes", "visit", "discuss", "gave", "told", "promised", "made", "wants",
+          "him", "me", "Tokyo", "home", "the problem", "a book", "an interesting book", "something",
+          "to", "about", "sleepy", "to study", "to read", "to solve it", "every day", "on the train"
+        ],
+        validate: (words) => analyzeFreeSentence(words)
+      }
+    ];
+
+    /**
+     * ============================================================================
+     * DETERMINISTIC FREE-MODE COMPILER / PARSER (FOR SANDBOX & LIVE PREVIEW)
+     * ============================================================================
+     */
+    function analyzeFreeSentence(words) {
+      if (words.length === 0) {
+        return { ok: false, errorType: "EmptyBufferError", msg: "エディタが空です。下のパレットから単語をクリックして文を組み立ててください。" };
+      }
+
+      let idx = 0;
+      const parts = [];
+      const coreSlots = []; // Tracks S, V, O, C
+
+      // 1. Check Fronted Modifier
+      if (WORD_DB[words[idx]]?.pos === "FrontedAdverb") {
+        const adv = words[idx];
+        idx++;
+        if (words[idx] !== ",") {
+          return {
+            ok: false,
+            errorType: "SyntaxError",
+            msg: `Missing comma ',' after fronted modifier '${adv}'.\n【解説】文頭に飾り(M)を置いたら、カンマ「,」で区切ってから主語(S)を始めてください。`
+          };
+        }
+        parts.push(`<span class="text-slate-400">(${adv},)<sub>M</sub></span>`);
+        idx++;
+      } else if (words[idx] === ",") {
+        return { ok: false, errorType: "SyntaxError", msg: "文頭にいきなりカンマ「,」は置けません。" };
+      }
+
+      // 2. Subject (S)
+      if (idx >= words.length) {
+        return { ok: false, errorType: "SyntaxError", msg: "主語(S)と動詞(V)が不足しています。" };
+      }
+      const subjToken = WORD_DB[words[idx]];
+      const validSubjects = ["ProperNoun", "Pronoun", "Noun", "NounPhrase", "IndefinitePronoun"];
+      if (!subjToken || !validSubjects.includes(subjToken.pos)) {
+        if (subjToken?.pos === "ObjectPronoun") {
+          return {
+            ok: false,
+            errorType: "TypeError",
+            msg: `Object pronoun '${words[idx]}' cannot be used in Subject(S) slot.\n【解説】'${words[idx]}' は目的格専用です。主語(S)には I / He / Ken / Yuki などを置いてください。`
+          };
+        }
+        return {
+          ok: false,
+          errorType: "SyntaxError",
+          msg: `Expected Subject(S) at '${words[idx]}'.\n【解説】ここには主語(S)になる名詞・代名詞が必要です。`
+        };
+      }
+      const subjWord = words[idx];
+      parts.push(`<span class="text-sky-400">[${subjWord}]<sub>S</sub></span>`);
+      coreSlots.push("S");
+      idx++;
+
+      // 3. Verb (V)
+      if (idx >= words.length) {
+        return { ok: false, errorType: "SyntaxError", msg: `主語 '${subjWord}' の後ろに述語動詞(V)がありません！` };
+      }
+      const verbToken = WORD_DB[words[idx]];
+      if (!verbToken || verbToken.pos !== "Verb") {
+        return {
+          ok: false,
+          errorType: "SyntaxError",
+          msg: `Expected Verb(V) after Subject '${subjWord}', got '${words[idx]}'.\n【解説】主語(S)の直後には述語動詞(V)が必要です。`
+        };
+      }
+
+      // Subject-Verb Agreement check (3rd person singular)
+      const isThirdSing = ["Ken", "Yuki", "He"].includes(subjWord);
+      if (isThirdSing && verbToken.text === "go") {
+        return {
+          ok: false,
+          errorType: "AgreementError",
+          msg: `Subject '${subjWord}' (3rd person singular) requires 'goes', not 'go'.\n【解説】三人称単数の主語なので 'goes' を使いましょう！`
+        };
+      }
+      if (!isThirdSing && verbToken.text === "goes") {
+        return {
+          ok: false,
+          errorType: "AgreementError",
+          msg: `Subject '${subjWord}' cannot take 3rd-person singular verb 'goes'. Use 'go'.`
+        };
+      }
+
+      const verbWord = words[idx];
+      parts.push(`<span class="text-amber-300">[${verbWord}]<sub>V</sub></span>`);
+      coreSlots.push("V");
+      idx++;
+
+      // 4. Post-verbal arguments based on Verb Type
+      const isObjType = (pos) => ["ProperNoun", "ObjectPronoun", "Noun", "NounPhrase", "IndefinitePronoun"].includes(pos);
+
+      if (verbWord === "go" || verbWord === "goes") {
+        // Intransitive verb: cannot take direct object!
+        if (idx < words.length && isObjType(WORD_DB[words[idx]]?.pos)) {
+          return {
+            ok: false,
+            errorType: "TypeError",
+            msg: `Intransitive verb '${verbWord}' cannot take direct object '${words[idx]}'.\n【解説】'${verbWord}' は自動詞なので後ろに名詞を直接置けません！前置詞 'to' を挟むか、副詞 'home' を使ってください。`
+          };
+        }
+      } else if (verbWord === "visit" || verbWord === "discuss") {
+        // Transitive verb: requires direct object, NO preposition!
+        if (idx < words.length && words[idx] === "to" && verbWord === "visit") {
+          return {
+            ok: false,
+            errorType: "TypeError",
+            msg: `Transitive verb 'visit' does not take preposition 'to'.\n【解説】visit は他動詞なので、前置詞 'to' なしで直接場所の名詞(O)を後ろに置きます！`
+          };
+        }
+        if (idx < words.length && words[idx] === "about" && verbWord === "discuss") {
+          return {
+            ok: false,
+            errorType: "TypeError",
+            msg: `Transitive verb 'discuss' already includes 'about'.\n【解説】discuss は他動詞（〜について議論する）なので、前置詞 'about' を置くとエラーになります！`
+          };
+        }
+        if (idx >= words.length || !isObjType(WORD_DB[words[idx]]?.pos)) {
+          return {
+            ok: false,
+            errorType: "ArgumentError",
+            msg: `Transitive verb '${verbWord}' requires a direct Object(O).`
+          };
+        }
+        parts.push(`<span class="text-emerald-400">[${words[idx]}]<sub>O</sub></span>`);
+        coreSlots.push("O");
+        idx++;
+      } else if (verbWord === "wants") {
+        if (idx >= words.length || !isObjType(WORD_DB[words[idx]]?.pos)) {
+          return { ok: false, errorType: "ArgumentError", msg: "他動詞 'wants' の後ろに目的語(O)が必要です。" };
+        }
+        const objWord = words[idx];
+        idx++;
+        if (idx < words.length && WORD_DB[words[idx]]?.pos === "ToInfinitive") {
+          if (objWord === "him" || objWord === "me") {
+            parts.push(`<span class="text-emerald-400">[${objWord}]<sub>O</sub></span>`);
+            parts.push(`<span class="text-purple-400">[${words[idx]}]<sub>C</sub></span>`);
+            coreSlots.push("O", "C");
+          } else {
+            parts.push(`<span class="text-emerald-400">[${objWord} <span class="text-pink-400">&lt;${words[idx]}&gt;</span>]<sub>O</sub></span>`);
+            coreSlots.push("O");
+          }
+          idx++;
+        } else {
+          parts.push(`<span class="text-emerald-400">[${objWord}]<sub>O</sub></span>`);
+          coreSlots.push("O");
+        }
+      } else if (verbWord === "gave") {
+        if (idx + 1 >= words.length || !isObjType(WORD_DB[words[idx]]?.pos) || !isObjType(WORD_DB[words[idx + 1]]?.pos)) {
+          return {
+            ok: false,
+            errorType: "ArgumentError",
+            msg: "gave(O1: 人, O2: モノ) の2つの目的語が必要です（例: gave me a book）。"
+          };
+        }
+        parts.push(`<span class="text-emerald-400">[${words[idx]}]<sub>O1</sub></span>`);
+        parts.push(`<span class="text-emerald-400">[${words[idx + 1]}]<sub>O2</sub></span>`);
+        coreSlots.push("O", "O");
+        idx += 2;
+      } else if (verbWord === "told") {
+        if (idx + 1 >= words.length || !isObjType(WORD_DB[words[idx]]?.pos) || WORD_DB[words[idx + 1]]?.pos !== "ToInfinitive") {
+          return {
+            ok: false,
+            errorType: "ArgumentError",
+            msg: "told(O: 人, C: to不定詞) の引数が不足しています（例: told him to study）。"
+          };
+        }
+        parts.push(`<span class="text-emerald-400">[${words[idx]}]<sub>O</sub></span>`);
+        parts.push(`<span class="text-purple-400">[${words[idx + 1]}]<sub>C</sub></span>`);
+        coreSlots.push("O", "C");
+        idx += 2;
+      } else if (verbWord === "promised") {
+        if (idx + 1 >= words.length || !isObjType(WORD_DB[words[idx]]?.pos) || WORD_DB[words[idx + 1]]?.pos !== "ToInfinitive") {
+          return {
+            ok: false,
+            errorType: "ArgumentError",
+            msg: "promised(O1: 人, O2: to不定詞) の引数が不足しています（例: promised him to study）。"
+          };
+        }
+        parts.push(`<span class="text-emerald-400">[${words[idx]}]<sub>O1</sub></span>`);
+        parts.push(`<span class="text-emerald-400">[${words[idx + 1]}]<sub>O2</sub></span>`);
+        coreSlots.push("O", "O");
+        idx += 2;
+      } else if (verbWord === "made") {
+        if (idx + 1 >= words.length || !isObjType(WORD_DB[words[idx]]?.pos) || WORD_DB[words[idx + 1]]?.pos !== "Adjective") {
+          return {
+            ok: false,
+            errorType: "ArgumentError",
+            msg: "made(O: 名詞, C: 形容詞) の形にしてください（例: made Ken sleepy）。"
+          };
+        }
+        parts.push(`<span class="text-emerald-400">[${words[idx]}]<sub>O</sub></span>`);
+        parts.push(`<span class="text-purple-400">[${words[idx + 1]}]<sub>C</sub></span>`);
+        coreSlots.push("O", "C");
+        idx += 2;
+      }
+
+      // 5. Parse Trailing Modifiers (M)
+      while (idx < words.length) {
+        const w = words[idx];
+        const t = WORD_DB[w];
+        if (!t) break;
+
+        if (w === "to") {
+          if (idx + 1 >= words.length) {
+            return { ok: false, errorType: "SyntaxError", msg: "前置詞 'to' の後ろに目的語となる名詞がありません！" };
+          }
+          if (words[idx + 1] === "home") {
+            return {
+              ok: false,
+              errorType: "TypeError",
+              msg: "Redundant 'to' before adverb 'home'.\n【解説】home はすでに「家へ」という方向を表す副詞なので、前置詞 'to' は不要です！"
+            };
+          }
+          if (!isObjType(WORD_DB[words[idx + 1]]?.pos)) {
+            return { ok: false, errorType: "TypeError", msg: `前置詞 'to' の後ろには名詞を置いてください（現在: '${words[idx + 1]}'）。` };
+          }
+          parts.push(`<span class="text-slate-400">(to ${words[idx + 1]})<sub>M</sub></span>`);
+          idx += 2;
+        } else if (["AdverbOrNoun", "AdverbPhrase", "Adverb", "PrepPhrase", "FrontedAdverb"].includes(t.pos)) {
+          parts.push(`<span class="text-slate-400">(${w})<sub>M</sub></span>`);
+          idx++;
+        } else {
+          return {
+            ok: false,
+            errorType: "SyntaxError",
+            msg: `Unexpected token '${w}' after completed core pattern (${coreSlots.join("")}).\n【解説】文型（${coreSlots.join("")}）はすでに完成しています。後ろに続けるなら修飾語(M)だけ置けます。`
+          };
+        }
+      }
+
+      const pattern = coreSlots.join("");
+      return {
+        ok: true,
+        pattern: pattern,
+        translation: "（カスタム文の構文・型チェックに成功しました！）",
+        breakdown: parts.join(" "),
+        note: `修飾語 (M) をすべて取り除いた結果、この英文の骨組みは第${getPatternNumber(pattern)}文型【${pattern}】と判定されました。`
+      };
+    }
+
+    function getPatternNumber(pattern) {
+      const map = { "SV": "1", "SVC": "2", "SVO": "3", "SVOO": "4", "SVOC": "5" };
+      return map[pattern] || "?";
+    }
+
+    /**
+     * ============================================================================
+     * APPLICATION STATE & UI CONTROLLER
+     * ============================================================================
+     */
+    let currentStageIdx = 0;
+    let placedTokens = [];
+    let foldModifiers = false;
+    let solvedStages = new Set();
+
+    // DOM Elements
+    const stageTabsEl = document.getElementById("stageTabs");
+    const stageBadgeEl = document.getElementById("stageBadge");
+    const stageTitleEl = document.getElementById("stageTitle");
+    const stageMissionEl = document.getElementById("stageMission");
+    const editorCommentLineEl = document.getElementById("editorCommentLine");
+    const editorCanvasEl = document.getElementById("editorCanvas");
+    const tokenPaletteEl = document.getElementById("tokenPalette");
+    const sidebarWordListEl = document.getElementById("sidebarWordList");
+    const tokenCountBadgeEl = document.getElementById("tokenCountBadge");
+    const apiSpecBoxEl = document.getElementById("apiSpecBox");
+    const terminalOutputEl = document.getElementById("terminalOutput");
+    const errorCountBadgeEl = document.getElementById("errorCountBadge");
+    const compileBtnEl = document.getElementById("compileBtn");
+    const nextStageBtnEl = document.getElementById("nextStageBtn");
+    const foldModifiersBtnEl = document.getElementById("foldModifiersBtn");
+    const foldIconEl = document.getElementById("foldIcon");
+    const livePatternPreviewEl = document.getElementById("livePatternPreview");
+    const liveBracketDisplayEl = document.getElementById("liveBracketDisplay");
+    const bracketTreeTextEl = document.getElementById("bracketTreeText");
+    const statusStageInfoEl = document.getElementById("statusStageInfo");
+    const statusFoldInfoEl = document.getElementById("statusFoldInfo");
+    const statusScoreEl = document.getElementById("statusScore");
+
+    function init() {
+      renderStageTabs();
+      loadStage(0);
+      bindEvents();
+    }
+
+    function renderStageTabs() {
+      stageTabsEl.innerHTML = "";
+      STAGES.forEach((stage, index) => {
+        const isActive = index === currentStageIdx;
+        const isSolved = solvedStages.has(stage.id);
+        const btn = document.createElement("button");
+        btn.className = `h-full px-3.5 border-r border-ide-border flex items-center space-x-2 text-xs font-mono shrink-0 transition cursor-pointer ${
+          isActive
+            ? "bg-ide-bg text-white border-t-2 border-t-ide-blue"
+            : "bg-[#2d2d2d] text-ide-muted hover:bg-[#2a2d2e] hover:text-slate-200"
+        }`;
+        btn.innerHTML = `
+          <span class="${stage.id === 7 ? 'text-purple-400' : 'text-sky-400'}">EN</span>
+          <span>${stage.fileName}</span>
+          ${isSolved ? '<span class="text-emerald-400 font-bold">✓</span>' : ''}
+        `;
+        btn.addEventListener("click", () => loadStage(index));
+        stageTabsEl.appendChild(btn);
+      });
+    }
+
+    function loadStage(index) {
+      currentStageIdx = index;
+      placedTokens = [];
+      const stage = STAGES[index];
+
+      renderStageTabs();
+      stageBadgeEl.textContent = stage.badge;
+      stageTitleEl.textContent = stage.title;
+      stageMissionEl.textContent = `ミッション: ${stage.mission}`;
+      editorCommentLineEl.textContent = stage.comment;
+      nextStageBtnEl.classList.add("hidden");
+      errorCountBadgeEl.textContent = "0 errors";
+      errorCountBadgeEl.className = "px-1.5 py-0.5 rounded-full text-[10px] bg-[#333333] text-ide-muted";
+
+      const sandboxBadge = document.getElementById("sandboxFilterBadge");
+      if (stage.id === 7) {
+        sandboxBadge.classList.remove("hidden");
+      } else {
+        sandboxBadge.classList.add("hidden");
+      }
+
+      statusStageInfoEl.textContent = stage.id === 7 ? "Sandbox Mode" : `Stage ${stage.id} / 6`;
+
+      // Render Sidebar API List & Palette
+      renderSidebarAndPalette(stage.tokens);
+      renderEditorCanvas();
+
+      // Default inspect first token
+      if (stage.tokens.length > 0) {
+        inspectWord(stage.tokens[0]);
+      }
+
+      logTerminal(`<span class="text-sky-400">[Loaded ${stage.fileName}]</span> ${stage.mission}`, true);
+    }
+
+    function renderSidebarAndPalette(tokenKeys) {
+      sidebarWordListEl.innerHTML = "";
+      tokenPaletteEl.innerHTML = "";
+      tokenCountBadgeEl.textContent = tokenKeys.length;
+
+      tokenKeys.forEach((key) => {
+        const info = WORD_DB[key];
+        if (!info) return;
+
+        // 1. Sidebar Explorer Item
+        const sideItem = document.createElement("div");
+        sideItem.className = "px-2 py-1.5 rounded hover:bg-ide-hover cursor-pointer flex items-center justify-between group border border-transparent hover:border-ide-border transition";
+        sideItem.innerHTML = `
+          <div class="truncate">
+            <span class="text-amber-300 font-semibold">${info.text}</span>
+            <span class="text-[10px] text-ide-muted ml-1.5">${info.pos}</span>
+          </div>
+          <span class="text-[10px] px-1.5 py-0.2 rounded bg-[#1e1e1e] text-sky-400 border border-ide-border shrink-0">${info.roleHint}</span>
+        `;
+        sideItem.addEventListener("mouseenter", () => inspectWord(key));
+        sideItem.addEventListener("click", () => {
+          inspectWord(key);
+          addToken(key);
+        });
+        sidebarWordListEl.appendChild(sideItem);
+
+        // 2. Main Palette Button
+        const pill = document.createElement("button");
+        const colorStyle = getPosBadgeStyle(info.pos);
+        pill.className = `px-3 py-1.5 rounded-md border text-xs font-mono font-medium shadow-sm hover:brightness-110 active:scale-95 transition flex items-center space-x-1.5 cursor-pointer ${colorStyle}`;
+        pill.innerHTML = `
+          <span>${info.text}</span>
+          <span class="text-[10px] opacity-75">(${info.roleHint})</span>
+        `;
+        pill.addEventListener("mouseenter", () => inspectWord(key));
+        pill.addEventListener("click", () => {
+          inspectWord(key);
+          addToken(key);
+        });
+        tokenPaletteEl.appendChild(pill);
+      });
+    }
+
+    function getPosBadgeStyle(pos) {
+      if (pos === "Verb") return "bg-amber-950/60 border-amber-700/70 text-amber-200";
+      if (pos === "Preposition" || pos === "PrepPhrase" || pos.includes("Adverb")) return "bg-slate-800/90 border-slate-600 text-slate-200";
+      if (pos === "ToInfinitive" || pos === "Conjunction" || pos === "RelativeClause") return "bg-pink-950/60 border-pink-700/70 text-pink-200";
+      if (pos === "Adjective" || pos === "VerbComplement") return "bg-purple-950/60 border-purple-700/70 text-purple-200";
+      if (pos === "InvalidToken") return "bg-red-950/50 border-red-800/70 text-red-300";
+      if (pos === "Comma") return "bg-zinc-800 border-zinc-600 text-zinc-200 font-bold";
+      return "bg-sky-950/60 border-sky-700/70 text-sky-200";
+    }
+
+    function inspectWord(key) {
+      const info = WORD_DB[key];
+      if (!info) return;
+      apiSpecBoxEl.innerHTML = `
+        <div class="flex items-center justify-between border-b border-ide-border pb-1">
+          <span class="text-amber-300 font-bold text-sm">${info.text}</span>
+          <span class="text-[10px] px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800">${info.pos}</span>
+        </div>
+        <div class="text-[11px] text-emerald-400 break-words">${info.signature}</div>
+        <div class="text-[11px] text-slate-300 font-sans leading-snug pt-0.5">${info.doc}</div>
+      `;
+    }
+
+    function addToken(key) {
+      placedTokens.push(key);
+      renderEditorCanvas();
+    }
+
+    function removeTokenAt(index) {
+      placedTokens.splice(index, 1);
+      renderEditorCanvas();
+    }
+
+    function renderEditorCanvas() {
+      if (placedTokens.length === 0) {
+        editorCanvasEl.innerHTML = `<span class="text-ide-muted text-xs italic">下の「TOKEN PALETTE」から単語をクリックしてここに並べてください...</span>`;
+        livePatternPreviewEl.textContent = "Detected Skeleton: Waiting...";
+        liveBracketDisplayEl.classList.add("hidden");
+        return;
+      }
+
+      editorCanvasEl.innerHTML = "";
+      const roleTags = inferLiveRoles(placedTokens);
+
+      placedTokens.forEach((key, idx) => {
+        const info = WORD_DB[key];
+        const tag = roleTags[idx]; // e.g., { label: 'S', isModifier: false, color: ... }
+
+        // If Code Folding is ON and this token is part of a Modifier (M), collapse it!
+        if (foldModifiers && tag.isModifier) {
+          // Only render a single collapsed badge for consecutive modifier tokens
+          const prevIsMod = idx > 0 && roleTags[idx - 1].isModifier;
+          if (!prevIsMod) {
+            const foldChip = document.createElement("button");
+            foldChip.className = "px-2.5 py-1.5 rounded bg-[#2d2d30] border border-slate-600 text-slate-400 text-xs font-mono hover:text-white transition cursor-pointer";
+            foldChip.title = "修飾語(M)は折り畳まれています。クリックまたは Fold ボタンで展開";
+            foldChip.textContent = "( ... M ... )";
+            foldChip.addEventListener("click", () => toggleFoldModifiers());
+            editorCanvasEl.appendChild(foldChip);
+          }
+          return;
+        }
+
+        const wrapper = document.createElement("div");
+        wrapper.className = "inline-flex flex-col items-center group cursor-pointer";
+        wrapper.title = "クリックで削除";
+        wrapper.addEventListener("click", () => removeTokenAt(idx));
+
+        const tokenEl = document.createElement("div");
+        tokenEl.className = `px-2.5 py-1 rounded border text-sm font-mono transition group-hover:border-red-400 group-hover:bg-red-950/30 ${tag.boxClass}`;
+        tokenEl.textContent = info.text;
+
+        const subLabel = document.createElement("span");
+        subLabel.className = `text-[10px] font-bold mt-0.5 ${tag.textClass}`;
+        subLabel.textContent = tag.label;
+
+        wrapper.appendChild(tokenEl);
+        wrapper.appendChild(subLabel);
+        editorCanvasEl.appendChild(wrapper);
+      });
+
+      // Update Live Pattern Preview using our deterministic analyzer
+      const liveCheck = analyzeFreeSentence(placedTokens);
+      if (liveCheck.ok) {
+        livePatternPreviewEl.textContent = `Skeleton: ${liveCheck.pattern}`;
+        livePatternPreviewEl.className = "text-[11px] px-2 py-0.5 rounded bg-emerald-950/80 text-emerald-300 border border-emerald-700/70";
+        liveBracketDisplayEl.classList.remove("hidden");
+        bracketTreeTextEl.innerHTML = liveCheck.breakdown;
+      } else {
+        livePatternPreviewEl.textContent = `Status: Incomplete / Check Needed`;
+        livePatternPreviewEl.className = "text-[11px] px-2 py-0.5 rounded bg-[#252526] text-amber-300 border border-ide-border";
+        liveBracketDisplayEl.classList.add("hidden");
+      }
+    }
+
+    /**
+     * Lightweight heuristic tagger for visual badges under each placed token
+     */
+    function inferLiveRoles(tokens) {
+      const result = [];
+      let seenVerb = false;
+      let afterPrep = false;
+
+      for (let i = 0; i < tokens.length; i++) {
+        const w = tokens[i];
+        const info = WORD_DB[w];
+
+        if (w === ",") {
+          result.push({ label: ",", isModifier: true, boxClass: "bg-zinc-800 border-zinc-600 text-zinc-300", textClass: "text-zinc-500" });
+          continue;
+        }
+        if (info.pos === "FrontedAdverb" || info.pos === "AdverbClause" || info.pos === "AdverbPhrase" || info.pos === "Adverb" || info.pos === "PrepPhrase") {
+          result.push({ label: "(M)", isModifier: true, boxClass: "bg-slate-800/70 border-slate-600 text-slate-300", textClass: "text-slate-400" });
+          afterPrep = false;
+          continue;
+        }
+        if (info.pos === "Preposition") {
+          result.push({ label: "(M:prep", isModifier: true, boxClass: "bg-slate-800/70 border-slate-600 text-slate-300", textClass: "text-slate-400" });
+          afterPrep = true;
+          continue;
+        }
+        if (afterPrep) {
+          result.push({ label: "M)", isModifier: true, boxClass: "bg-slate-800/70 border-slate-600 text-slate-300", textClass: "text-slate-400" });
+          afterPrep = false;
+          continue;
+        }
+        if (w === "home" && seenVerb) {
+          result.push({ label: "(M)", isModifier: true, boxClass: "bg-slate-800/70 border-slate-600 text-slate-300", textClass: "text-slate-400" });
+          continue;
+        }
+        if (info.pos === "Verb") {
+          seenVerb = true;
+          result.push({ label: "[V]", isModifier: false, boxClass: "bg-amber-950/70 border-amber-600 text-amber-200", textClass: "text-amber-400" });
+          continue;
+        }
+        if (!seenVerb) {
+          result.push({ label: "[S]", isModifier: false, boxClass: "bg-sky-950/70 border-sky-600 text-sky-200", textClass: "text-sky-400" });
+          continue;
+        }
+        if (info.pos === "Adjective") {
+          result.push({ label: "[C]", isModifier: false, boxClass: "bg-purple-950/70 border-purple-600 text-purple-200", textClass: "text-purple-400" });
+          continue;
+        }
+        if (info.pos === "ToInfinitive") {
+          const prev = i > 0 ? tokens[i - 1] : "";
+          if (prev === "something" || prev === "a book") {
+            result.push({ label: "<Adj -> O]", isModifier: false, boxClass: "bg-emerald-950/70 border-emerald-600 text-emerald-200", textClass: "text-emerald-400" });
+          } else {
+            result.push({ label: "[C / O2]", isModifier: false, boxClass: "bg-purple-950/70 border-purple-600 text-purple-200", textClass: "text-purple-400" });
+          }
+          continue;
+        }
+        if (info.pos === "Conjunction" || info.pos === "RelativeClause" || info.pos === "VerbComplement") {
+          result.push({ label: "[Clause]", isModifier: false, boxClass: "bg-pink-950/70 border-pink-600 text-pink-200", textClass: "text-pink-400" });
+          continue;
+        }
+
+        // Default post-verbal noun -> O
+        result.push({ label: "[O]", isModifier: false, boxClass: "bg-emerald-950/70 border-emerald-600 text-emerald-200", textClass: "text-emerald-400" });
+      }
+      return result;
+    }
+
+    function runCompiler() {
+      const stage = STAGES[currentStageIdx];
+      if (placedTokens.length === 0) {
+        logTerminal(`<span class="text-red-400 font-bold">✖ CompileError [EmptyInput]:</span> エディタに単語が1つもありません。下のパレットから単語を選んで並べてください！`, true);
+        errorCountBadgeEl.textContent = "1 error";
+        errorCountBadgeEl.className = "px-1.5 py-0.5 rounded-full text-[10px] bg-red-950 text-red-300 border border-red-700";
+        return;
+      }
+
+      const result = stage.validate(placedTokens);
+
+      if (!result.ok) {
+        errorCountBadgeEl.textContent = "1 error";
+        errorCountBadgeEl.className = "px-1.5 py-0.5 rounded-full text-[10px] bg-red-950 text-red-300 border border-red-700";
+        const formattedMsg = result.msg.replace(/\n/g, "<br>");
+        logTerminal(`
+          <div class="bg-red-950/30 border-l-4 border-red-500 p-2.5 rounded-r">
+            <div class="text-red-400 font-bold">✖ ${result.errorType} in ${stage.fileName}:</div>
+            <div class="text-slate-200 mt-1 font-sans text-xs leading-relaxed">${formattedMsg}</div>
+          </div>
+        `, true);
+        return;
+      }
+
+      // Build Succeeded!
+      errorCountBadgeEl.textContent = "0 errors";
+      errorCountBadgeEl.className = "px-1.5 py-0.5 rounded-full text-[10px] bg-emerald-950 text-emerald-300 border border-emerald-700";
+
+      if (stage.id !== 7) {
+        solvedStages.add(stage.id);
+        statusScoreEl.textContent = `Solved: ${solvedStages.size} / 6`;
+        renderStageTabs();
+        if (currentStageIdx < STAGES.length - 1) {
+          nextStageBtnEl.classList.remove("hidden");
+        }
+      }
+
+      logTerminal(`
+        <div class="bg-emerald-950/30 border-l-4 border-emerald-500 p-2.5 rounded-r space-y-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-emerald-400 font-bold">✔ Build Succeeded! Detected Pattern: 【${result.pattern}】</span>
+            <span class="text-[10px] text-emerald-300 bg-emerald-950 px-2 py-0.5 rounded border border-emerald-700">0 Errors, 0 Warnings</span>
+          </div>
+          <div class="text-sm pt-0.5">${result.breakdown}</div>
+          <div class="text-slate-300 font-sans text-xs">訳: 「${result.translation}」</div>
+          <div class="text-sky-300 font-sans text-xs pt-0.5">💡 ${result.note}</div>
+        </div>
+      `, true);
+    }
+
+    function logTerminal(htmlContent, clear = false) {
+      if (clear) {
+        terminalOutputEl.innerHTML = "";
+      }
+      const entry = document.createElement("div");
+      entry.innerHTML = htmlContent;
+      terminalOutputEl.appendChild(entry);
+      terminalOutputEl.scrollTop = terminalOutputEl.scrollHeight;
+    }
+
+    function toggleFoldModifiers() {
+      foldModifiers = !foldModifiers;
+      if (foldModifiers) {
+        foldModifiersBtnEl.classList.add("bg-sky-900/60", "border-sky-500", "text-sky-200");
+        foldIconEl.textContent = "⊞";
+        statusFoldInfoEl.textContent = "Modifiers: Folded (...)";
+      } else {
+        foldModifiersBtnEl.classList.remove("bg-sky-900/60", "border-sky-500", "text-sky-200");
+        foldIconEl.textContent = "⊟";
+        statusFoldInfoEl.textContent = "Modifiers: Expanded";
+      }
+      renderEditorCanvas();
+    }
+
+    function bindEvents() {
+      compileBtnEl.addEventListener("click", runCompiler);
+
+      nextStageBtnEl.addEventListener("click", () => {
+        if (currentStageIdx < STAGES.length - 1) {
+          loadStage(currentStageIdx + 1);
+        }
+      });
+
+      document.getElementById("clearEditorBtn").addEventListener("click", () => {
+        placedTokens = [];
+        renderEditorCanvas();
+        logTerminal(`<span class="text-ide-muted">Editor buffer cleared.</span>`, true);
+      });
+
+      document.getElementById("hintBtn").addEventListener("click", () => {
+        const stage = STAGES[currentStageIdx];
+        logTerminal(`
+          <div class="bg-amber-950/30 border-l-4 border-amber-500 p-2 rounded-r text-amber-200 font-sans text-xs">
+            <span class="font-bold font-mono text-amber-400">💡 HINT:</span> ${stage.hint}
+          </div>
+        `, false);
+      });
+
+      foldModifiersBtnEl.addEventListener("click", toggleFoldModifiers);
+      document.getElementById("activityFoldBtn").addEventListener("click", toggleFoldModifiers);
+
+      // Mobile Sidebar Toggle
+      const leftSidebar = document.getElementById("leftSidebar");
+      document.getElementById("toggleDocsMobileBtn").addEventListener("click", () => {
+        leftSidebar.classList.remove("-translate-x-full");
+      });
+      document.getElementById("closeDocsMobileBtn").addEventListener("click", () => {
+        leftSidebar.classList.add("-translate-x-full");
+      });
+    }
+
+    window.onload = init;
+  </script>
+</body>
+</html>
